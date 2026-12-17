@@ -112,6 +112,7 @@ textarea{resize:vertical}
 <script type="module">
 /* ===== إعدادات Firebase =====
    اتركها فارغة للتجربة المحلية (البيانات على هذا الجهاز فقط). */
+window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(r&&/permission|unauth|offline|unavailable/i.test(r.code||''))fbErr(r);});
 const CFG = { apiKey:"AIzaSyD75aH_zGAQAHrLz3zjwGwcnGWs8_k_qaw", authDomain:"lab-app-85f1a.firebaseapp.com", projectId:"lab-app-85f1a", appId:"1:32689772004:web:f36d9ac6614195311623f1" };
 
 const OFFICES = ["حمودي المندوب","مكتب الطبية المتحدة"];
@@ -148,6 +149,12 @@ function localStore(){
     del:async(c,id)=>save(c,load(c).filter(x=>x.id!==id))
   };
 }
+function fbErr(e){
+  const code=(e&&e.code)||String(e&&e.message||e);
+  let b=document.getElementById("fberr");
+  if(!b){b=document.createElement("div");b.id="fberr";b.style.cssText="position:sticky;top:0;z-index:99;background:#b91c1c;color:#fff;padding:10px 14px;font-size:14px;line-height:1.6";document.body.prepend(b);}
+  b.innerHTML="⚠️ <b>البيانات ما تنحفظ على السيرفر!</b><br>السبب: <span dir='ltr'>"+code+"</span><br>"+(/permission/i.test(code)?"افتح Firebase ← Firestore Database ← Rules وتأكد أن القاعدة: <span dir='ltr'>allow read, write: if request.auth != null;</span> ثم اضغط Publish.":"تأكد من الإنترنت ومن إعدادات Firebase.");
+}
 async function fbStore(){
   const B="https://www.gstatic.com/firebasejs/10.12.2/";
   const [{initializeApp},A,F]=await Promise.all([import(B+"firebase-app.js"),import(B+"firebase-auth.js"),import(B+"firebase-firestore.js")]);
@@ -166,11 +173,11 @@ async function fbStore(){
   return {
     mode:"متصل · سحابي",
     out:()=>A.signOut(auth).then(()=>location.reload()),
-    sub:(c,f)=>F.onSnapshot(F.collection(db,c),s=>f(s.docs.map(d=>({...d.data(),id:d.id})))),
-    add:async(c,o)=>(await F.addDoc(F.collection(db,c),o)).id,
-    addMany:async(c,arr)=>{for(let i=0;i<arr.length;i+=400){const b=F.writeBatch(db);arr.slice(i,i+400).forEach(({id,...o})=>b.set(id?F.doc(db,c,id):F.doc(F.collection(db,c)),o));await b.commit();}},
-    upd:(c,id,o)=>F.updateDoc(F.doc(db,c,id),o),
-    del:(c,id)=>F.deleteDoc(F.doc(db,c,id))
+    sub:(c,f)=>F.onSnapshot(F.collection(db,c),s=>f(s.docs.map(d=>({...d.data(),id:d.id}))),e=>fbErr(e)),
+    add:async(c,o)=>{try{return (await F.addDoc(F.collection(db,c),o)).id;}catch(e){fbErr(e);throw e;}},
+    addMany:async(c,arr)=>{for(let i=0;i<arr.length;i+=400){const b=F.writeBatch(db);arr.slice(i,i+400).forEach(({id,...o})=>b.set(id?F.doc(db,c,id):F.doc(F.collection(db,c)),o));await b.commit().catch(e=>{fbErr(e);throw e;});}},
+    upd:(c,id,o)=>F.updateDoc(F.doc(db,c,id),o).catch(e=>{fbErr(e);throw e;}),
+    del:(c,id)=>F.deleteDoc(F.doc(db,c,id)).catch(e=>{fbErr(e);throw e;})
   };
 }
 
